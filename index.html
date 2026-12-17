@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de costos de impresión 3D</title>
+<meta name="claude:search" content="Calculadora de costos de impresión 3D en pesos argentinos: calcula electricidad por hora según la tarifa del kWh, filamento, amortización de la impresora, fallas, trabajo manual y gastos fijos. Sugiere precios mayoristas y de venta al público con comisiones, impuestos, redondeo y escala por cantidad. Permite guardar productos y copiar una cotización.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa5af);--line:light-dark(#e3e6ea,#262d35);--field:light-dark(#f4f5f7,#181e25);--y:#ffd84a;--yi:#101418;--bad:light-dark(#c4281c,#ff7a6e);--good:light-dark(#1d7a46,#6fd49b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}
+header,main,footer{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding-top:28px;padding-bottom:8px}
+h1{font-size:clamp(30px,4.5vw,46px);line-height:1.05;margin:0 0 8px;font-weight:800;letter-spacing:-.02em}
+header p{margin:0;color:var(--mute);max-width:68ch}
+h2{font-size:19px;margin:0 0 12px;font-weight:800}
+h3{font-size:16px;margin:0 0 8px}
+.grid{display:grid;gap:32px;margin-top:20px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}aside{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;padding-right:4px}}
+section{border-top:2px solid var(--ink);padding:16px 0 22px}
+.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+label small,.hint{font-weight:400;color:var(--mute);font-size:13px}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input,select{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px 11px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--y);outline-offset:1px}
+label.chk{flex-direction:row;align-items:center;gap:10px}
+label.chk input{width:22px;min-height:22px}
+button{min-height:44px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:8px 16px;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.x{min-width:44px;padding:0;background:transparent;color:var(--mute);border-color:var(--line)}
+details{margin-top:12px;background:var(--field);border-radius:8px;padding:4px 14px}
+summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 0;min-height:36px}
+details .f{padding:6px 0 14px}
+.ex{display:grid;grid-template-columns:minmax(0,1fr) 110px 120px 44px;gap:8px;margin-bottom:8px;align-items:end}
+@media(max-width:520px){.ex{grid-template-columns:minmax(0,1fr) 92px 96px 44px}}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.key{background:var(--y);color:var(--yi);border-radius:10px;padding:16px 18px}
+.key .lbl{font-size:14px;font-weight:700}
+.key .big{font-size:clamp(40px,6vw,56px);font-weight:800;line-height:1;letter-spacing:-.02em;margin:6px 0}
+.key .sub{font-size:14px}
+.prices{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.price{border-top:2px solid var(--ink);padding-top:10px}
+.price .v{font-size:32px;font-weight:800;line-height:1.1}
+.price .d{font-size:14px;color:var(--mute)}
+.pos{color:var(--good);font-weight:700}.neg{color:var(--bad);font-weight:700}
+.bars{display:grid;gap:7px;margin:8px 0 18px}
+.bar{display:grid;grid-template-columns:118px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:14px}
+.bar .t{height:14px;background:var(--field);border-radius:4px;overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--ink)}
+.bar .t i.hi{background:var(--y)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:8px 0 18px}
+.stats div{font-size:14px;color:var(--mute)}
+.stats b{display:block;color:var(--ink);font-size:20px}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--mute);font-weight:700}
+td.n,th.n{text-align:right}
+.warn{background:light-dark(#fff1ef,#3a1714);color:var(--bad);border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
+.warn:empty{display:none}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+footer{color:var(--mute);font-size:13px;padding-top:24px;padding-bottom:40px}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>Calculadora de costos de impresión 3D</h1>
+  <p>Electricidad por hora con tu tarifa del kWh, filamento, desgaste de la máquina, fallas, trabajo manual y gastos fijos. Te sugiere precio mayorista y al público ya descontadas comisiones e impuestos.</p>
+</header>
+
+<main>
+<div class="grid">
+<form id="form" autocomplete="off">
+
+  <section>
+    <h2>Producto y sesión de impresión</h2>
+    <div class="f">
+      <label style="grid-column:1/-1">Nombre del producto<input id="nombre" type="text" value="Llavero personalizado"></label>
+      <label>Horas de impresión<input id="horas" type="number" min="0" step="1" inputmode="numeric" value="3"></label>
+      <label>Minutos<input id="mins" type="number" min="0" max="59" step="1" inputmode="numeric" value="30"></label>
+      <label>Piezas por sesión<input id="piezas" type="number" min="1" step="1" inputmode="numeric" value="12"></label>
+      <label>Gramos por pieza<input id="gPieza" type="number" min="0" step="any" inputmode="decimal" value="9"></label>
+      <label>Purga y soportes (g/sesión)<small>torre, purga AMS, brim</small><input id="gPurga" type="number" min="0" step="any" inputmode="decimal" value="15"></label>
+      <label>Tasa de fallas %<small>impresiones que se pierden</small><input id="falla" type="number" min="0" max="90" step="any" inputmode="decimal" value="5"></label>
+      <label>Preparación (min/sesión)<small>laminar, limpiar cama, retirar</small><input id="prepMin" type="number" min="0" step="any" inputmode="decimal" value="10"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Electricidad</h2>
+    <div class="f">
+      <label>Precio del kWh ($)<small>final, con impuestos</small><input id="tarifa" type="number" min="0" step="any" inputmode="decimal" value="200"></label>
+      <label>Impresora<select id="printer">
+        <option value="">Personalizada</option>
+        <option value="60">Bambu Lab A1 mini (~60 W)</option>
+        <option value="95">Bambu Lab A1 (~95 W)</option>
+        <option value="110">Bambu Lab P1S / X1C (~110 W)</option>
+        <option value="85">Prusa MK4 / MK4S (~85 W)</option>
+        <option value="120">Creality Ender 3 V3 / K1 (~120 W)</option>
+        <option value="150">Cama grande 300 mm+ (~150 W)</option>
+      </select></label>
+      <label>Consumo promedio (W)<small>no la potencia máxima</small><input id="watts" type="number" min="0" step="any" inputmode="decimal" value="110"></label>
+    </div>
+    <details>
+      <summary>Calcular el kWh real desde mi factura</summary>
+      <p class="hint" style="margin:4px 0 0">Total a pagar ÷ kWh consumidos = precio efectivo, con cargo fijo, impuestos y tasas municipales incluidos. Si tu consumo supera el tope subsidiado (N2/N3), el kWh extra que suma la impresora se paga a tarifa plena: usá ese valor.</p>
+      <div class="f">
+        <label>Total de la factura ($)<input id="facTotal" type="number" min="0" step="any" inputmode="decimal" placeholder="ej. 58000"></label>
+        <label>kWh del período<input id="facKwh" type="number" min="0" step="any" inputmode="decimal" placeholder="ej. 290"></label>
+        <label>Resultado<button type="button" class="ghost" id="usarFac">Usar —</button></label>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <h2>Máquina y material</h2>
+    <div class="f">
+      <label>Precio de la impresora ($)<input id="precioImp" type="number" min="0" step="any" inputmode="decimal" value="900000"></label>
+      <label>Vida útil (horas)<small>para amortizarla</small><input id="vidaImp" type="number" min="1" step="any" inputmode="decimal" value="5000"></label>
+      <label>Mantenimiento ($/hora)<small>boquillas, PEI, correas</small><input id="mantH" type="number" min="0" step="any" inputmode="decimal" value="60"></label>
+      <label>Filamento<select id="filamento">
+        <option value="">Personalizado</option>
+        <option value="22000">PLA (~$22.000/kg)</option>
+        <option value="24000">PETG (~$24.000/kg)</option>
+        <option value="23000">ABS / ASA (~$23.000/kg)</option>
+        <option value="28000">PLA seda / mate (~$28.000/kg)</option>
+        <option value="36000">TPU flexible (~$36.000/kg)</option>
+      </select></label>
+      <label>Precio por kg ($)<input id="precioKg" type="number" min="0" step="any" inputmode="decimal" value="22000"></label>
+      <label>Inflación mensual %<small>para costo de reposición</small><input id="inflacion" type="number" min="0" step="any" inputmode="decimal" value="2.5"></label>
+      <label>Días hasta reponer<small>0 = costo histórico</small><input id="diasRepo" type="number" min="0" step="1" inputmode="numeric" value="30"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Trabajo manual e insumos por pieza</h2>
+    <div class="f" style="margin-bottom:14px">
+      <label>Valor de tu hora de trabajo ($)<input id="valorHora" type="number" min="0" step="any" inputmode="decimal" value="5000"></label>
+    </div>
+    <div class="ex hint" aria-hidden="true"><span>Concepto</span><span>Tipo</span><span>Valor</span><span></span></div>
+    <div id="extras"></div>
+    <div class="row">
+      <button type="button" class="ghost" id="addEx">Agregar concepto</button>
+      <span class="hint">Minutos se valorizan con tu hora; $ es costo directo (caja, imán, licencia del modelo…).</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Gastos fijos del emprendimiento</h2>
+    <div class="f">
+      <label>Gastos fijos mensuales ($)<small>monotributo, internet, publicidad</small><input id="fijoMes" type="number" min="0" step="any" inputmode="decimal" value="60000"></label>
+      <label>Piezas vendidas por mes<small>para repartirlos</small><input id="piezasMes" type="number" min="0" step="1" inputmode="numeric" value="300"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Precios</h2>
+    <div class="f">
+      <label>Margen mayorista %<input id="mMay" type="number" min="0" step="any" inputmode="decimal" value="60"></label>
+      <label>Margen público %<input id="mPub" type="number" min="0" step="any" inputmode="decimal" value="150"></label>
+      <label>Comisión plataforma %<small>Mercado Libre, Tiendanube</small><input id="comPlat" type="number" min="0" max="80" step="any" inputmode="decimal" value="14"></label>
+      <label>Comisión de cobro %<small>Mercado Pago, tarjeta</small><input id="comPago" type="number" min="0" max="50" step="any" inputmode="decimal" value="6"></label>
+      <label>Impuestos s/ venta %<small>IIBB, débitos y créditos</small><input id="impVenta" type="number" min="0" max="50" step="any" inputmode="decimal" value="3"></label>
+      <label>Redondeo<select id="redondeo">
+        <option value="1">Sin redondeo</option>
+        <option value="100" selected>A $100</option>
+        <option value="500">A $500</option>
+        <option value="1000">A $1.000</option>
+        <option value="99">Terminado en 99</option>
+      </select></label>
+      <label>Pedido mínimo mayorista (u.)<input id="minMay" type="number" min="1" step="1" inputmode="numeric" value="10"></label>
+      <label>Descuento desde 50 u. %<input id="d50" type="number" min="0" max="90" step="any" inputmode="decimal" value="5"></label>
+      <label>Descuento desde 100 u. %<input id="d100" type="number" min="0" max="90" step="any" inputmode="decimal" value="10"></label>
+      <label class="chk" style="grid-column:1/-1"><input id="iva" type="checkbox"> Soy Responsable Inscripto: mostrar precios + IVA 21 %</label>
+    </div>
+  </section>
+</form>
+
+<aside aria-live="polite">
+  <div class="key">
+    <div class="lbl">Costo real por pieza</div>
+    <div class="big" id="oCosto">—</div>
+    <div class="sub" id="oCostoSub"></div>
+  </div>
+  <div class="warn" id="oWarn"></div>
+  <div class="prices">
+    <div class="price"><h3>Mayorista</h3><div class="v" id="oMay">—</div><div class="d" id="oMayD"></div></div>
+    <div class="price"><h3>Venta al público</h3><div class="v" id="oPub">—</div><div class="d" id="oPubD"></div></div>
+  </div>
+
+  <h3>Dónde se va la plata (por pieza)</h3>
+  <div class="bars" id="oBars"></div>
+
+  <div class="stats" id="oStats"></div>
+
+  <h3>Escala mayorista por cantidad</h3>
+  <table class="stack" style="margin-bottom:16px">
+    <thead><tr><th>Cantidad</th><th class="n">Precio u.</th><th class="n">Ganancia u.</th><th class="n">Sesiones / horas</th></tr></thead>
+    <tbody id="oTiers"></tbody>
+  </table>
+
+  <div class="row">
+    <button type="button" id="guardar">Guardar producto</button>
+    <button type="button" class="ghost" id="copiar">Copiar cotización</button>
+  </div>
+</aside>
+</div>
+
+<section style="margin-top:36px">
+  <h2>Productos guardados</h2>
+  <p class="hint" style="margin-top:-6px">Se guardan en este navegador. Ordenados por ganancia por hora de impresora: lo que más te conviene imprimir arriba.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Producto</th><th class="n">Costo</th><th class="n">Mayorista</th><th class="n">Público</th><th class="n">Ganancia/h</th><th>Guardado</th><th></th></tr></thead>
+    <tbody id="lista"></tbody>
+  </table>
+  </div>
+</section>
+</main>
+
+<footer>Los valores iniciales (tarifa, filamento, comisiones, consumos) son de ejemplo: reemplazalos con tus facturas y tus números. Para el consumo real de tu impresora, un enchufe medidor de energía da el promedio exacto de una impresión completa.</footer>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const money = new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0});
+const money2 = new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
+const num = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
+const $m = v => Math.abs(v) < 100 ? money2.format(v) : money.format(v);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FIELDS = [...document.querySelectorAll('#form input,#form select')].map(e=>e.id).filter(Boolean);
+const KEY = 'calc3d.form.v1', LKEY = 'calc3d.productos.v1';
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+let extras = [
+  {n:'Armado / pegado',t:'min',v:3},
+  {n:'Limpieza y lijado',t:'min',v:2},
+  {n:'Packaging (bolsa + etiqueta)',t:'$',v:150},
+  {n:'Argolla del llavero',t:'$',v:80}
+];
+
+function renderExtras(){
+  $('extras').innerHTML = extras.map((e,i)=>`<div class="ex">
+    <input aria-label="Concepto" data-i="${i}" data-k="n" value="${esc(e.n)}">
+    <select aria-label="Tipo" data-i="${i}" data-k="t"><option value="min"${e.t==='min'?' selected':''}>minutos</option><option value="$"${e.t==='$'?' selected':''}>$ insumo</option></select>
+    <input aria-label="Valor" type="number" min="0" step="any" inputmode="decimal" data-i="${i}" data-k="v" value="${esc(e.v)}">
+    <button type="button" class="x" data-del="${i}" aria-label="Quitar ${esc(e.n)}">✕</button></div>`).join('');
+}
+
+const getState = () => ({f:Object.fromEntries(FIELDS.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),ex:extras});
+function setState(s){
+  if(!s) return;
+  for(const [id,v] of Object.entries(s.f||{})){const e=$(id);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}
+  if(Array.isArray(s.ex)) extras = s.ex.map(e=>({n:String(e.n??''),t:e.t==='$'?'$':'min',v:+e.v||0}));
+  renderExtras();
+}
+
+const roundUp = (x,mode) => {
+  if(!isFinite(x)||x<=0) return 0;
+  if(mode===99) return Math.ceil((x+1)/100)*100-1;
+  return Math.ceil(x/mode)*mode;
+};
+
+let last = null;
+function calc(){
+  const n = id => { const v = parseFloat($(id).value); return isFinite(v)?v:0; };
+  const h = n('horas') + n('mins')/60;
+  const pz = Math.max(1, Math.round(n('piezas')));
+  const kwh = n('watts')/1000*h;
+  const elec = kwh*n('tarifa');
+  const maq = (n('vidaImp')>0 ? n('precioImp')/n('vidaImp')*h : 0) + n('mantH')*h;
+  const gramos = n('gPieza')*pz + n('gPurga');
+  const repo = Math.pow(1+n('inflacion')/100, n('diasRepo')/30);
+  const mat = gramos/1000*n('precioKg')*repo;
+  const prep = n('prepMin')/60*n('valorHora');
+  const ses = elec+maq+mat+prep;
+  const falla = Math.min(Math.max(n('falla'),0),90)/100;
+  const sesAdj = ses/(1-falla);
+  const mo = extras.filter(e=>e.t==='min').reduce((a,e)=>a+(+e.v||0),0)/60*n('valorHora');
+  const ins = extras.filter(e=>e.t==='$').reduce((a,e)=>a+(+e.v||0),0);
+  const fijo = n('piezasMes')>0 ? n('fijoMes')/n('piezasMes') : 0;
+  const costo = sesAdj/pz + mo + ins + fijo;
+
+  const mode = +$('redondeo').value || 1;
+  const feesMay = n('impVenta')/100;
+  const feesPub = (n('comPlat')+n('comPago')+n('impVenta'))/100;
+  const warn = [];
+  if(feesPub>=.95) warn.push('Las comisiones e impuestos suman 95 % o más: revisalos.');
+  const priceFor = (m,fees)=>roundUp(costo*(1+m/100)/(1-Math.min(fees,.95)),mode);
+  const net = (p,fees)=>p*(1-fees)-costo;
+  const pMay = priceFor(n('mMay'),feesMay), pPub = priceFor(n('mPub'),feesPub);
+  const gMay = net(pMay,feesMay), gPub = net(pPub,feesPub);
+  const perH = g => h>0 ? g*pz/h : 0;
+  if(pPub < pMay) warn.push('El precio al público quedó por debajo del mayorista: subí el margen público o revisá comisiones.');
+  if(pPub < pMay*1.3 && pPub >= pMay) warn.push('Poca distancia entre mayorista y público: un revendedor necesita al menos ~30–40 % de diferencia para que le convenga.');
+
+  const iva = $('iva').checked;
+  const ivaTxt = p => iva ? ` · ${money.format(p*1.21)} con IVA` : '';
+
+  $('oCosto').textContent = $m(costo);
+  $('oCostoSub').textContent = `Sesión de ${num.format(h)} h · ${pz} piezas · ${num.format(gramos)} g · ${num.format(kwh)} kWh`;
+  $('oMay').textContent = money.format(pMay);
+  $('oMayD').innerHTML = `Ganancia neta <span class="${gMay>=0?'pos':'neg'}">${esc($m(gMay))}</span> por pieza (${pMay?num.format(gMay/pMay*100):0} % del precio)${esc(ivaTxt(pMay))}`;
+  $('oPub').textContent = money.format(pPub);
+  $('oPubD').innerHTML = `Ganancia neta <span class="${gPub>=0?'pos':'neg'}">${esc($m(gPub))}</span> por pieza, después de ${num.format(feesPub*100)} % de comisiones e impuestos${esc(ivaTxt(pPub))}`;
+  $('oWarn').textContent = warn.join(' ');
+
+  const parts = [
+    ['Material', mat/pz],
+    ['Electricidad', elec/pz],
+    ['Máquina', maq/pz],
+    ['Preparación', prep/pz],
+    ['Fallas', (sesAdj-ses)/pz], // lo que agrega la tasa de fallas sobre la sesión
+    ['Mano de obra', mo],
+    ['Insumos', ins],
+    ['Gastos fijos', fijo]
+  ];
+  const top = Math.max(...parts.map(p=>p[1]),1e-9);
+  const big = parts.reduce((a,p)=>p[1]>a[1]?p:a);
+  $('oBars').innerHTML = parts.map(([l,v])=>`<div class="bar"><span>${l}</span><span class="t"><i class="${l===big[0]?'hi':''}" style="width:${(v/top*100).toFixed(1)}%"></i></span><b>${esc($m(v))}</b></div>`).join('');
+
+  $('oStats').innerHTML = [
+    ['Costo de la sesión', $m(sesAdj)],
+    ['Luz por hora de impresión', $m(n('watts')/1000*n('tarifa'))],
+    ['Ganancia por hora de impresora (mayorista)', $m(perH(gMay))],
+    ['Ganancia por hora de impresora (público)', $m(perH(gPub))],
+    ['Margen real mayorista sobre costo', costo?num.format(gMay/costo*100)+' %':'—'],
+    ['Piezas por mes con 1 impresora 24/7', h>0?num.format(Math.floor(720/h)*pz):'—']
+  ].map(([a,b])=>`<div>${a}<b>${esc(b)}</b></div>`).join('');
+
+  const minMay = Math.max(1,Math.round(n('minMay')));
+  const tiers = [[minMay,0],[Math.max(50,minMay),n('d50')],[Math.max(100,minMay),n('d100')]];
+  $('oTiers').innerHTML = tiers.map(([q,d])=>{
+    const p = roundUp(pMay*(1-d/100),mode), g = net(p,feesMay), s = Math.ceil(q/pz);
+    return `<tr><td>${q}+ u.${d?` (−${num.format(d)} %)`:''}</td><td class="n">${esc(money.format(p))}</td><td class="n ${g>=0?'pos':'neg'}">${esc($m(g))}</td><td class="n">${s} / ${num.format(s*h)} h</td></tr>`;
+  }).join('');
+
+  last = {nombre:$('nombre').value.trim()||'Producto',costo,pMay,pPub,gh:perH(gPub),ghMay:perH(gMay),tiers:tiers.map(([q,d])=>[q,roundUp(pMay*(1-d/100),mode)]),iva};
+  store.set(KEY,getState());
+  window.claude?.hot?.snapshot?.(getState);
+}
+
+function renderLista(){
+  const L = store.get(LKEY)||[];
+  L.sort((a,b)=>b.gh-a.gh);
+  $('lista').innerHTML = L.length ? L.map(p=>`<tr><td>${esc(p.nombre)}</td><td class="n">${esc($m(p.costo))}</td><td class="n">${esc(money.format(p.pMay))}</td><td class="n">${esc(money.format(p.pPub))}</td><td class="n">${esc(money.format(p.gh))}</td><td>${esc(p.fecha)}</td><td><div class="row" style="flex-wrap:nowrap"><button type="button" class="ghost" data-load="${esc(p.id)}">Cargar</button><button type="button" class="x" data-rm="${esc(p.id)}" aria-label="Borrar ${esc(p.nombre)}">✕</button></div></td></tr>`).join('')
+    : `<tr><td colspan="7" class="hint">Todavía no guardaste productos. Usá “Guardar producto” para comparar cuál te deja más por hora de impresora.</td></tr>`;
+}
+
+let tt;
+const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('on'),1800); };
+
+$('form').addEventListener('input', e=>{
+  const t=e.target;
+  if(t.dataset.i!==undefined){ const ex=extras[+t.dataset.i]; ex[t.dataset.k] = t.dataset.k==='v' ? (+t.value||0) : t.value; }
+  if(t.id==='printer' && t.value) $('watts').value=t.value;
+  if(t.id==='filamento' && t.value) $('precioKg').value=t.value;
+  if(t.id==='watts') $('printer').value='';
+  if(t.id==='precioKg') $('filamento').value='';
+  if(t.id==='facTotal'||t.id==='facKwh'){ const v=facVal(); $('usarFac').textContent = v ? `Usar ${money2.format(v)}/kWh` : 'Usar —'; }
+  calc();
+});
+$('form').addEventListener('change', e=>{ if(e.target.tagName==='SELECT'||e.target.type==='checkbox') calc(); });
+$('form').addEventListener('submit', e=>e.preventDefault());
+const facVal = () => { const t=parseFloat($('facTotal').value), k=parseFloat($('facKwh').value); return t>0&&k>0 ? t/k : 0; };
+$('usarFac').addEventListener('click', ()=>{ const v=facVal(); if(v){ $('tarifa').value=v.toFixed(2); calc(); toast('Tarifa actualizada'); } });
+$('extras').addEventListener('click', e=>{ const d=e.target.closest('[data-del]'); if(d){ extras.splice(+d.dataset.del,1); renderExtras(); calc(); } });
+$('addEx').addEventListener('click', ()=>{ extras.push({n:'',t:'min',v:0}); renderExtras(); calc(); $('extras').lastElementChild.querySelector('input').focus(); });
+
+$('guardar').addEventListener('click', ()=>{
+  if(!last) return;
+  const L = (store.get(LKEY)||[]).filter(p=>p.nombre!==last.nombre);
+  const d = new Date();
+  L.push({id:String(Date.now()),nombre:last.nombre,costo:last.costo,pMay:last.pMay,pPub:last.pPub,gh:last.gh,fecha:d.toLocaleDateString('es-AR'),state:getState()});
+  store.set(LKEY,L); renderLista(); toast('Producto guardado');
+});
+$('lista').addEventListener('click', e=>{
+  const l=e.target.closest('[data-load]'), r=e.target.closest('[data-rm]');
+  const L = store.get(LKEY)||[];
+  if(l){ const p=L.find(x=>x.id===l.dataset.load); if(p){ setState(p.state); calc(); window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}); toast('Producto cargado'); } }
+  if(r){ store.set(LKEY,L.filter(x=>x.id!==r.dataset.rm)); renderLista(); }
+});
+$('copiar').addEventListener('click', async ()=>{
+  if(!last) return;
+  const iva = last.iva ? ' + IVA' : '';
+  const txt = [`*${last.nombre}*`, `Precio público: ${money.format(last.pPub)}${iva}`,
+    ...last.tiers.map(([q,p])=>`Mayorista desde ${q} u.: ${money.format(p)} c/u${iva}`),
+    `Precios válidos por 7 días.`].join('\n');
+  try{ await navigator.clipboard.writeText(txt); toast('Cotización copiada'); }catch{ toast('No se pudo copiar'); }
+});
+
+const boot = d => { setState(d && d.f ? d : store.get(KEY)); if(!d?.f && !store.get(KEY)) renderExtras(); calc(); renderLista(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
