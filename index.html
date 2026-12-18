@@ -236,7 +236,7 @@ footer{color:var(--mute);font-size:13px;padding-top:24px;padding-bottom:40px}
 
   <section>
     <h2>Mis impresoras</h2>
-    <p class="hint" style="margin-top:-6px">Consumo promedio durante una impresión, no la potencia máxima de la fuente. La amortización reparte el precio entre las horas de vida útil.</p>
+    <p class="hint" style="margin-top:-6px">Consumo promedio durante una impresión, no la potencia máxima de la fuente. La amortización reparte el precio entre las horas de vida útil. El AMS se amortiza por cambio de filamento (cuchilla, alimentadores, tubos PTFE): precio ÷ cambios de vida útil.</p>
     <div id="lsImp"></div>
     <div class="row">
       <select id="presetImp" aria-label="Modelo de impresora" style="width:auto;max-width:100%">
@@ -281,6 +281,8 @@ footer{color:var(--mute);font-size:13px;padding-top:24px;padding-bottom:40px}
       <label>Inflación mensual %<small>costo de reposición</small><input id="c_inflacion" data-c="inflacion" type="number" min="0" step="any" inputmode="decimal"></label>
       <label>Días hasta reponer filamento<small>0 = costo histórico</small><input id="c_diasRepo" data-c="diasRepo" type="number" min="0" step="1" inputmode="numeric"></label>
     </div>
+    <label class="chk" style="margin-top:12px"><input id="c_inflAuto" data-c="inflAuto" type="checkbox"> Actualizar la inflación cada mes con el último dato del INDEC</label>
+    <p class="hint" id="inflStatus" style="margin:4px 0 0"></p>
   </section>
 
   <section>
@@ -336,8 +338,8 @@ const CKEY='calc3d.config.v2', PKEY='calc3d.actual.v2', LKEY='calc3d.lista.v2', 
 
 const PRESETS = [['Bambu Lab A1 mini',60],['Bambu Lab A1',95],['Bambu Lab P1S',110],['Bambu Lab X1C',110],['Prusa MK4 / MK4S',85],['Prusa Core One',100],['Creality Ender 3 V3',120],['Creality K1 / K1C',120],['Cama grande 300 mm+',150],['Otra',100]];
 const DEF_CFG = () => ({tarifa:200,valorHora:5000,fijoMes:60000,piezasMes:300,inflacion:2.5,diasRepo:30,
-  mMay:60,mPub:150,comPlat:14,comPago:6,impVenta:3,redondeo:100,minMay:10,d50:5,d100:10,iva:false,
-  impresoras:[{id:'imp1',n:'Bambu Lab P1S',w:110,precio:900000,vida:5000,mant:60}],
+  inflAuto:true,mMay:60,mPub:150,comPlat:14,comPago:6,impVenta:3,redondeo:100,minMay:10,d50:5,d100:10,iva:false,
+  impresoras:[{id:'imp1',n:'Bambu Lab P1S',w:110,precio:900000,vida:5000,mant:60,amsPrecio:500000,amsVida:50000}],
   filamentos:[{id:'pla',n:'PLA',tipo:'PLA',kg:22000},{id:'petg',n:'PETG',tipo:'PETG',kg:24000},{id:'abs',n:'ABS / ASA',tipo:'ABS/ASA',kg:23000},{id:'seda',n:'PLA seda / mate',tipo:'PLA seda',kg:28000},{id:'tpu',n:'TPU flexible',tipo:'TPU',kg:36000}],
   insumos:[{id:'armado',n:'Armado / pegado',t:'min',v:3},{id:'limpieza',n:'Limpieza y lijado',t:'min',v:2},{id:'bolsa',n:'Bolsa + etiqueta',t:'$',v:150},{id:'caja',n:'Caja chica',t:'$',v:400},{id:'argolla',n:'Argolla de llavero',t:'$',v:80},{id:'iman',n:'Imán 10 mm',t:'$',v:60}]});
 const DEF_P = () => ({nombre:'Llavero personalizado',imp:'imp1',fil:'pla',horas:3,mins:30,piezas:12,modoG:'total',gTotal:123,gPieza:9,gPurga:15,ams:false,amsColores:4,amsCambios:0,amsG:0.6,amsSeg:80,amsIncG:true,amsIncT:true,falla:5,prepMin:10,mMay:'',mPub:'',
@@ -349,9 +351,10 @@ const normCfg = c => {
   const d = DEF_CFG(), o = {...d};
   if(c && typeof c==='object') for(const k in d){
     if(Array.isArray(d[k])) { if(Array.isArray(c[k])) o[k] = c[k].filter(x=>x&&typeof x==='object').map(x=>({...x,id:String(x.id||newId())})); }
-    else if(k==='iva') o[k] = !!c[k];
+    else if(typeof d[k]==='boolean') o[k] = c[k]===undefined ? d[k] : !!c[k];
     else if(isFinite(+c[k]) && c[k]!=='' && c[k]!=null) o[k] = +c[k];
   }
+  o.impresoras.forEach(i=>{ if(i.amsPrecio===undefined) i.amsPrecio = 500000; if(i.amsVida===undefined) i.amsVida = 50000; });
   o.filamentos.forEach(f=>{ if(!TIPOS.includes(f.tipo)) f.tipo = guessTipo(f.n); });
   return o;
 };
@@ -419,7 +422,8 @@ function compute(p,c){
   const purga = purgaUsed*pG;
   const mat = (gramos-purgaUsed)*pG + purga;
   const prep = f0(p.prepMin)/60*c.valorHora;
-  const ses = elec+maq+mat+prep;
+  const amsWear = ams && f0(imp.amsVida)>0 ? cambios*f0(imp.amsPrecio)/f0(imp.amsVida) : 0;
+  const ses = elec+maq+mat+prep+amsWear;
   const falla = Math.min(Math.max(f0(p.falla),0),90)/100;
   const sesAdj = ses/(1-falla);
   let mo = 0, ins = 0;
@@ -445,7 +449,7 @@ function compute(p,c){
   const tiers = [[minMay,0],[Math.max(50,minMay),c.d50],[Math.max(100,minMay),c.d100]].map(([q,d])=>{
     const pr = roundUp(pMay*(1-d/100),mode); return {q,d,pr,g:net(pr,feesMay),s:Math.ceil(q/pz)};
   });
-  return {ams,cambios,purgaG:purgaUsed,purga,tCambios,tExtra,horaMaq:f0(imp.w)/1000*c.tarifa+(f0(imp.vida)>0?f0(imp.precio)/f0(imp.vida):0)+f0(imp.mant),imp,fil,h,pz,kwh,elec,maq,gramos,mat,prep,ses,sesAdj,mo,ins,fijo,costo,exSub,feesMay,feesPub,pMay,pPub,gMay,gPub,ghMay:perH(gMay),ghPub:perH(gPub),tiers,mMay,mPub};
+  return {ams,amsWear,amsCambio:f0(imp.amsVida)>0?f0(imp.amsPrecio)/f0(imp.amsVida):0,cambios,purgaG:purgaUsed,purga,tCambios,tExtra,horaMaq:f0(imp.w)/1000*c.tarifa+(f0(imp.vida)>0?f0(imp.precio)/f0(imp.vida):0)+f0(imp.mant),imp,fil,h,pz,kwh,elec,maq,gramos,mat,prep,ses,sesAdj,mo,ins,fijo,costo,exSub,feesMay,feesPub,pMay,pPub,gMay,gPub,ghMay:perH(gMay),ghPub:perH(gPub),tiers,mMay,mPub};
 }
 
 /* ---------- vista: calcular ---------- */
@@ -489,7 +493,7 @@ function calc(){
   if(r.ams && !r.cambios) warn.push('AMS activado sin cambios de filamento: cargá cuántos cambios hay (o estimalos).');
   if(r.ams){
     const pct = r.gramos ? r.purgaG/r.gramos*100 : 0, minC = r.tCambios*60;
-    $('amsInfo').innerHTML = r.cambios ? `La purga se lleva <b>${esc(num.format(r.purgaG))} g</b> por sesión (${esc(num.format(pct))} % del filamento): <b>${esc($m(r.purga/r.pz))}</b> por pieza. Los ${esc(r.cambios)} cambios ocupan ${esc(num.format(minC))} min de máquina (≈ ${esc($m(r.horaMaq*r.tCambios/r.pz))} por pieza en luz y desgaste)${P.amsIncT?', ya incluidos en el tiempo':', sumados al tiempo'}.` +
+    $('amsInfo').innerHTML = r.cambios ? `La purga se lleva <b>${esc(num.format(r.purgaG))} g</b> por sesión (${esc(num.format(pct))} % del filamento): <b>${esc($m(r.purga/r.pz))}</b> por pieza. Los ${esc(r.cambios)} cambios ocupan ${esc(num.format(minC))} min de máquina (≈ ${esc($m(r.horaMaq*r.tCambios/r.pz))} por pieza en luz y desgaste)${P.amsIncT?', ya incluidos en el tiempo':', sumados al tiempo'}. Desgaste del AMS: ${esc($m(r.amsCambio))} por cambio = <b>${esc($m(r.amsWear/r.pz))}</b> por pieza${r.amsCambio?'':' (cargá el precio y la vida del AMS de tu impresora en Mis datos)'}.` +
       (pct>25 ? ` <br>La purga depende de las capas, no de las piezas: llenar más la placa la reparte entre más unidades. También ayudan “purgar en el relleno/objeto” y ordenar los colores de claro a oscuro.` : '') : 'Cargá los cambios para ver cuánto cuesta la purga.';
   }
   const ivaTxt = p => cfg.iva ? ` · ${money.format(p*1.21)} con IVA` : '';
@@ -504,7 +508,7 @@ function calc(){
   $('oPubD').innerHTML = `Ganancia neta <span class="${r.gPub>=0?'pos':'neg'}">${esc($m(r.gPub))}</span> por pieza, después de ${num.format(r.feesPub*100)} % de comisiones e impuestos${esc(ivaTxt(r.pPub))}`;
   $('oWarn').textContent = warn.join(' ');
 
-  const parts = [['Material',(r.mat-r.purga)/r.pz],...(r.ams?[['Purga AMS',r.purga/r.pz]]:[]),['Electricidad',r.elec/r.pz],['Máquina',r.maq/r.pz],['Preparación',r.prep/r.pz],['Fallas',(r.sesAdj-r.ses)/r.pz],['Mano de obra',r.mo],['Insumos',r.ins],['Gastos fijos',r.fijo]];
+  const parts = [['Material',(r.mat-r.purga)/r.pz],...(r.ams?[['Purga AMS',r.purga/r.pz],['Desgaste AMS',r.amsWear/r.pz]]:[]),['Electricidad',r.elec/r.pz],['Máquina',r.maq/r.pz],['Preparación',r.prep/r.pz],['Fallas',(r.sesAdj-r.ses)/r.pz],['Mano de obra',r.mo],['Insumos',r.ins],['Gastos fijos',r.fijo]];
   const top = Math.max(...parts.map(p=>p[1]),1e-9), big = parts.reduce((a,p)=>p[1]>a[1]?p:a);
   $('oBars').innerHTML = parts.map(([l,v])=>`<div class="bar"><span>${l}</span><span class="t"><i class="${l===big[0]?'hi':''}" style="width:${(v/top*100).toFixed(1)}%"></i></span><b>${esc($m(v))}</b></div>`).join('');
   $('oStats').innerHTML = [
@@ -525,7 +529,7 @@ function calc(){
 
 /* ---------- vista: mis datos ---------- */
 const LISTS = {
-  impresoras:{el:'lsImp',cols:[['n','Nombre','text'],['w','Consumo W','num'],['precio','Precio $','num'],['vida','Vida útil (h)','num'],['mant','Mantenim. $/h','num']]},
+  impresoras:{el:'lsImp',cols:[['n','Nombre','text'],['w','Consumo W','num'],['precio','Precio $','num'],['vida','Vida útil (h)','num'],['mant','Mantenim. $/h','num'],['amsPrecio','AMS $ (0 = sin AMS)','num'],['amsVida','Vida AMS (cambios)','num']]},
   filamentos:{el:'lsFil',cols:[['n','Nombre / marca','text'],['tipo','Tipo','tipo'],['kg','$ por kg','num']]},
   insumos:{el:'lsIns',cols:[['n','Concepto','text'],['t','Tipo','sel'],['v','Valor','num']]}
 };
@@ -575,6 +579,21 @@ $('m_marcas').addEventListener('input', e=>{
   clearTimeout(mTimer); mTimer = setTimeout(()=>enqueue(()=>cloud.db.doc('mercado/config').set({marcas,t:Date.now()})),900);
 });
 
+/* ---------- inflación INDEC (la escribe la tarea mensual) ---------- */
+let infl = LS.get('calc3d.inflacion.v1');   // {valor, mes, publicado, fuente, url}
+function applyInfl(){
+  const v = +infl?.valor;
+  if(cfg.inflAuto && isFinite(v) && v>=0 && cfg.inflacion !== v){ cfg.inflacion = v; $('c_inflacion').value = v; saveCfg(); calc(); }
+  renderInfl();
+}
+function renderInfl(){
+  const el = $('inflStatus');
+  if(!infl || !isFinite(+infl.valor)){ el.textContent = cloud ? 'Todavía no hay dato del INDEC guardado.' : 'Se actualiza al abrir la calculadora desde Claude.'; return; }
+  const src = /^https:\/\//.test(String(infl.url||'')) ? ` · <a href="${esc(infl.url)}" target="_blank" rel="noopener">${esc(infl.fuente||'fuente')}</a>` : '';
+  el.innerHTML = `Último dato del INDEC: <b>${esc(num.format(+infl.valor))} %</b> (${esc(infl.mes||'')}, publicado ${esc(fechaTxt(infl.publicado))})${src}. ` +
+    (cfg.inflAuto ? 'Se aplica solo cada mes.' : 'Actualización automática apagada: usás tu propio valor.');
+}
+
 /* ---------- persistencia: navegador + cuenta de Claude ---------- */
 let cloud = null, cfgDirty = false, cfgTimer, chain = Promise.resolve();
 const setSync = t => $('sync').textContent = t;
@@ -613,8 +632,11 @@ async function initCloud(){
       if(mc.exists && typeof mc.data().marcas==='string'){ marcas = mc.data().marcas; LS.set(MKEY+'.marcas',marcas); }
       else if(!mc.exists && !mc.metadata?.fromCache) enqueue(()=>db.doc('mercado/config').set({marcas,t:Date.now()}));
       if(mp.exists){ const d = mp.data(); mkt = typeof d.json==='string' ? JSON.parse(d.json) : d; LS.set(MKEY,mkt); }
+      const mi = await db.doc('mercado/inflacion').get();
+      if(mi.exists){ const d = mi.data(); infl = typeof d.json==='string' ? JSON.parse(d.json) : d; LS.set('calc3d.inflacion.v1',infl); }
     }catch{}
     renderMkt();
+    applyInfl();
     calc();
     setSync('Tus datos se guardan en tu cuenta de Claude: los ves en cualquier dispositivo.');
   }catch{ setSync('Guardado solo en este navegador (no se pudo conectar con tu cuenta).'); }
@@ -647,7 +669,10 @@ $('addEx').addEventListener('click', ()=>{
 
 $('vCfg').addEventListener('input', e=>{
   const t = e.target;
-  if(t.dataset.c){ const k=t.dataset.c; cfg[k] = t.type==='checkbox' ? t.checked : f0(t.value); }
+  if(t.dataset.c){ const k=t.dataset.c; cfg[k] = t.type==='checkbox' ? t.checked : f0(t.value);
+    if(k==='inflacion' && cfg.inflAuto){ cfg.inflAuto = false; $('c_inflAuto').checked = false; toast('Actualización automática apagada'); }
+    if(k==='inflAuto'){ if(cfg.inflAuto) applyInfl(); else renderInfl(); }
+    if(k==='inflacion') renderInfl(); }
   else if(t.dataset.l){ const it = cfg[t.dataset.l][+t.dataset.i], k = t.dataset.k; it[k] = (t.type==='number') ? f0(t.value) : t.value; }
   else return;
   if(t.dataset.l==='filamentos'){ const el=$('mk'+t.dataset.i); if(el) el.innerHTML = mkHint(cfg.filamentos[+t.dataset.i],+t.dataset.i); }
@@ -668,7 +693,7 @@ $('vCfg').addEventListener('click', e=>{
 $('presetImp').addEventListener('change', e=>{
   const p = PRESETS[+e.target.value]; e.target.value = ''; if(!p) return;
   const base = cfg.impresoras[0] || {precio:900000,vida:5000,mant:60};
-  cfg.impresoras.push({id:newId(),n:p[0]==='Otra'?'':p[0],w:p[1],precio:base.precio,vida:base.vida,mant:base.mant});
+  cfg.impresoras.push({id:newId(),n:p[0]==='Otra'?'':p[0],w:p[1],precio:base.precio,vida:base.vida,mant:base.mant,amsPrecio:base.amsPrecio??500000,amsVida:base.amsVida??50000});
   renderList('impresoras'); saveCfg(); fillProductLight(); calc();
   $('lsImp').lastElementChild.querySelector('input').focus();
 });
@@ -713,7 +738,7 @@ function route(){
 }
 addEventListener('hashchange', route);
 
-const boot = d => { if(d && d.p) P = normP(d.p); fillCfg(); renderMkt(); fillProduct(); calc(); route(); initCloud(); };
+const boot = d => { if(d && d.p) P = normP(d.p); fillCfg(); renderMkt(); applyInfl(); fillProduct(); calc(); route(); initCloud(); };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
 </script>
