@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calculadora de costos de impresión 3D</title>
-<meta name="claude:search" content="Calculadora de costos de impresión 3D en pesos argentinos: calcula electricidad por hora según la tarifa del kWh, filamento por pieza a partir del total de la placa, amortización de la impresora, fallas, trabajo manual y gastos fijos. Tiene una sección Mis datos para guardar tarifas, impresoras, filamentos e insumos una sola vez. Sugiere precios mayoristas y al público con comisiones, impuestos, redondeo y escala por cantidad.">
+<meta name="claude:search" content="Calculadora de costos de impresión 3D en pesos argentinos: calcula electricidad por hora según la tarifa del kWh, filamento por pieza a partir del total de la placa, amortización de la impresora, fallas, trabajo manual y gastos fijos. Tiene una sección Mis datos para guardar tarifas, impresoras, filamentos e insumos una sola vez, con precios de mercado de filamento actualizados cada semana. Sugiere precios mayoristas y al público con comisiones, impuestos, redondeo y escala por cantidad.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -54,6 +54,11 @@ details input,details select{background:var(--bg)}
 .lf{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 10px;}
 .lr{padding:10px 0;border-bottom:1px solid var(--line)}
 .lr label{font-size:13px}
+.mk{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px;color:var(--mute)}
+.mk b{color:var(--ink)}
+.mk button{min-height:36px;padding:4px 12px}
+.mk:empty{display:none}
+.up{color:var(--bad)}.down{color:var(--good)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .using{font-size:14px;color:var(--mute);background:var(--field);border-radius:8px;padding:10px 12px;margin-bottom:4px}
 .using a{color:var(--ink);font-weight:700}
@@ -221,6 +226,20 @@ footer{color:var(--mute);font-size:13px;padding-top:24px;padding-bottom:40px}
   </section>
 
   <section>
+    <h2>Precios de mercado (se actualizan cada lunes)</h2>
+    <p class="hint" style="margin-top:-6px">Cada lunes a la mañana Claude busca en Mercado Libre y tiendas oficiales el precio de 1 kg de cada tipo de filamento, solo de tus marcas, y guarda la mediana. Al lado de cada filamento de arriba ves el precio de mercado con un botón “Usar”: tu precio cambia solo si lo aceptás.</p>
+    <div class="f">
+      <label style="grid-column:1/-1">Marcas que comprás<small>separadas por coma</small><input id="m_marcas" type="text" placeholder="Grilon3, Printalot, Hellbot"></label>
+    </div>
+    <p class="hint" id="mStatus">Disponible al abrir la calculadora desde Claude.</p>
+    <div class="scroll"><table class="stack" id="mTable" hidden>
+      <thead><tr><th>Tipo</th><th class="n">Mediana</th><th class="n">Mínimo</th><th class="n">Máximo</th><th>Encontrados</th></tr></thead>
+      <tbody id="mBody"></tbody>
+    </table></div>
+    <details id="mDet" hidden><summary>Ver cada precio encontrado</summary><div class="scroll"><table><thead><tr><th>Tipo</th><th>Marca</th><th class="n">Precio</th><th>Dónde</th></tr></thead><tbody id="mItems"></tbody></table></div></details>
+  </section>
+
+  <section>
     <h2>Mis insumos y tareas</h2>
     <p class="hint" style="margin-top:-6px">Tareas en minutos por pieza (se valorizan con tu hora de trabajo) o insumos en $ por unidad: cajas, bolsas, imanes, argollas, licencia comercial del modelo…</p>
     <div id="lsIns"></div>
@@ -293,11 +312,13 @@ const PRESETS = [['Bambu Lab A1 mini',60],['Bambu Lab A1',95],['Bambu Lab P1S',1
 const DEF_CFG = () => ({tarifa:200,valorHora:5000,fijoMes:60000,piezasMes:300,inflacion:2.5,diasRepo:30,
   mMay:60,mPub:150,comPlat:14,comPago:6,impVenta:3,redondeo:100,minMay:10,d50:5,d100:10,iva:false,
   impresoras:[{id:'imp1',n:'Bambu Lab P1S',w:110,precio:900000,vida:5000,mant:60}],
-  filamentos:[{id:'pla',n:'PLA',kg:22000},{id:'petg',n:'PETG',kg:24000},{id:'abs',n:'ABS / ASA',kg:23000},{id:'seda',n:'PLA seda / mate',kg:28000},{id:'tpu',n:'TPU flexible',kg:36000}],
+  filamentos:[{id:'pla',n:'PLA',tipo:'PLA',kg:22000},{id:'petg',n:'PETG',tipo:'PETG',kg:24000},{id:'abs',n:'ABS / ASA',tipo:'ABS/ASA',kg:23000},{id:'seda',n:'PLA seda / mate',tipo:'PLA seda',kg:28000},{id:'tpu',n:'TPU flexible',tipo:'TPU',kg:36000}],
   insumos:[{id:'armado',n:'Armado / pegado',t:'min',v:3},{id:'limpieza',n:'Limpieza y lijado',t:'min',v:2},{id:'bolsa',n:'Bolsa + etiqueta',t:'$',v:150},{id:'caja',n:'Caja chica',t:'$',v:400},{id:'argolla',n:'Argolla de llavero',t:'$',v:80},{id:'iman',n:'Imán 10 mm',t:'$',v:60}]});
 const DEF_P = () => ({nombre:'Llavero personalizado',imp:'imp1',fil:'pla',horas:3,mins:30,piezas:12,modoG:'total',gTotal:123,gPieza:9,gPurga:15,falla:5,prepMin:10,mMay:'',mPub:'',
   ex:[{id:'armado',q:1},{id:'limpieza',q:1},{id:'bolsa',q:1},{id:'argolla',q:1}]});
 
+const TIPOS = ['PLA','PETG','ABS/ASA','PLA seda','TPU','Otro'];
+const guessTipo = n => { n = String(n||'').toLowerCase(); return /seda|silk|mate|matte/.test(n)?'PLA seda':/petg/.test(n)?'PETG':/abs|asa/.test(n)?'ABS/ASA':/tpu|flex/.test(n)?'TPU':/pla/.test(n)?'PLA':'Otro'; };
 const normCfg = c => {
   const d = DEF_CFG(), o = {...d};
   if(c && typeof c==='object') for(const k in d){
@@ -305,6 +326,7 @@ const normCfg = c => {
     else if(k==='iva') o[k] = !!c[k];
     else if(isFinite(+c[k]) && c[k]!=='' && c[k]!=null) o[k] = +c[k];
   }
+  o.filamentos.forEach(f=>{ if(!TIPOS.includes(f.tipo)) f.tipo = guessTipo(f.n); });
   return o;
 };
 const normP = p => {
@@ -464,15 +486,16 @@ function calc(){
 /* ---------- vista: mis datos ---------- */
 const LISTS = {
   impresoras:{el:'lsImp',cols:[['n','Nombre','text'],['w','Consumo W','num'],['precio','Precio $','num'],['vida','Vida útil (h)','num'],['mant','Mantenim. $/h','num']]},
-  filamentos:{el:'lsFil',cols:[['n','Tipo / marca','text'],['kg','$ por kg','num']]},
+  filamentos:{el:'lsFil',cols:[['n','Nombre / marca','text'],['tipo','Tipo','tipo'],['kg','$ por kg','num']]},
   insumos:{el:'lsIns',cols:[['n','Concepto','text'],['t','Tipo','sel'],['v','Valor','num']]}
 };
 function renderList(k){
   const L = LISTS[k];
   $(L.el).innerHTML = cfg[k].map((it,i)=>`<div class="lr"><div class="lf">${L.cols.map(([f,lab,ty])=>`<label>${lab}${
-    ty==='sel' ? `<select data-l="${k}" data-i="${i}" data-k="${f}"><option value="min"${it[f]==='min'?' selected':''}>minutos por pieza</option><option value="$"${it[f]==='$'?' selected':''}>$ por unidad</option></select>`
+    ty==='tipo' ? `<select data-l="${k}" data-i="${i}" data-k="${f}">${TIPOS.map(t=>`<option${it[f]===t?' selected':''}>${t}</option>`).join('')}</select>`
+    : ty==='sel' ? `<select data-l="${k}" data-i="${i}" data-k="${f}"><option value="min"${it[f]==='min'?' selected':''}>minutos por pieza</option><option value="$"${it[f]==='$'?' selected':''}>$ por unidad</option></select>`
     : `<input data-l="${k}" data-i="${i}" data-k="${f}" ${ty==='num'?'type="number" min="0" step="any" inputmode="decimal"':'type="text"'} value="${esc(it[f])}">`}</label>`).join('')}</div>
-    <button type="button" class="x" data-ldel="${k}" data-i="${i}" aria-label="Quitar ${esc(it.n)}">✕</button></div>`).join('') || '<p class="hint">Vacío.</p>';
+    <button type="button" class="x" data-ldel="${k}" data-i="${i}" aria-label="Quitar ${esc(it.n)}">✕</button>${k==='filamentos'?`<div class="mk" id="mk${i}">${mkHint(it,i)}</div>`:''}</div>`).join('') || '<p class="hint">Vacío.</p>';
 }
 function fillCfg(){
   for(const el of document.querySelectorAll('#vCfg [data-c]')){
@@ -482,6 +505,35 @@ function fillCfg(){
   Object.keys(LISTS).forEach(renderList);
 }
 $('presetImp').innerHTML += PRESETS.map(([n,w],i)=>`<option value="${i}">${esc(n)} (~${w} W)</option>`).join('');
+
+/* ---------- precios de mercado (los escribe la búsqueda semanal) ---------- */
+const MKEY = 'calc3d.mercado.v1';
+let mkt = LS.get(MKEY);              // {fecha, tipos:{PLA:{mediana,min,max,n}}, items:[{tipo,marca,precio,url}]}
+let marcas = LS.get(MKEY+'.marcas') || 'Grilon3, Printalot, Hellbot';
+const fechaTxt = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f||'')); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(f||''); };
+function mkHint(it,i){
+  const t = mkt?.tipos?.[it.tipo]; const med = +t?.mediana;
+  if(!t || !isFinite(med) || med<=0) return '';
+  const diff = f0(it.kg) ? (f0(it.kg)-med)/med*100 : 0;
+  const same = Math.abs(f0(it.kg)-med) < 1;
+  return `Mercado (${esc(it.tipo)}, ${esc(fechaTxt(mkt.fecha))}): <b>${esc(money.format(med))}/kg</b>` +
+    (f0(it.kg) && !same ? ` <span class="${diff>0?'down':'up'}">tu precio está ${num.format(Math.abs(diff))} % ${diff>0?'arriba':'abajo'}</span>` : '') +
+    (same ? ' · ya lo usás' : ` <button type="button" class="ghost" data-usar="${i}">Usar ${esc(money.format(med))}</button>`);
+}
+function renderMkt(){
+  $('m_marcas').value = marcas;
+  const tipos = mkt?.tipos ? Object.entries(mkt.tipos).filter(([,v])=>v&&typeof v==='object') : [];
+  $('mTable').hidden = !tipos.length; $('mDet').hidden = !(mkt?.items?.length);
+  $('mBody').innerHTML = tipos.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${esc(money.format(+v.mediana||0))}</td><td class="n">${esc(money.format(+v.min||0))}</td><td class="n">${esc(money.format(+v.max||0))}</td><td>${esc(+v.n||0)} precios</td></tr>`).join('');
+  $('mItems').innerHTML = (mkt?.items||[]).map(x=>`<tr><td>${esc(x.tipo)}</td><td>${esc(x.marca)}</td><td class="n">${esc(money.format(+x.precio||0))}</td><td>${/^https:\/\//.test(String(x.url||''))?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.fuente||'ver')}</a>`:esc(x.fuente||'')}</td></tr>`).join('');
+  if(cloud) $('mStatus').textContent = mkt?.fecha ? `Última búsqueda: ${fechaTxt(mkt.fecha)}${mkt.marcas?` · marcas: ${mkt.marcas}`:''}${mkt.nota?` · ${mkt.nota}`:''}` : 'Todavía no hay búsqueda: la primera corre el lunes a la mañana.';
+  cfg.filamentos.forEach((it,i)=>{ const el=$('mk'+i); if(el) el.innerHTML = mkHint(it,i); });
+}
+let mTimer;
+$('m_marcas').addEventListener('input', e=>{
+  marcas = e.target.value; LS.set(MKEY+'.marcas',marcas);
+  clearTimeout(mTimer); mTimer = setTimeout(()=>enqueue(()=>cloud.db.doc('mercado/config').set({marcas,t:Date.now()})),900);
+});
 
 /* ---------- persistencia: navegador + cuenta de Claude ---------- */
 let cloud = null, cfgDirty = false, cfgTimer, chain = Promise.resolve();
@@ -516,6 +568,13 @@ async function initCloud(){
       if(!LS.get(SYNCED)){ for(const p of prods) if(!remote.some(r=>r.id===p.id)){ remote.push(p); writeProd(p); } LS.set(SYNCED,1); }
       prods = remote; LS.set(LKEY,prods);
     } else if(remote.length) { prods = remote; }
+    try{
+      const [mc,mp] = await Promise.all([db.doc('mercado/config').get(),db.doc('mercado/precios').get()]);
+      if(mc.exists && typeof mc.data().marcas==='string'){ marcas = mc.data().marcas; LS.set(MKEY+'.marcas',marcas); }
+      else if(!mc.exists && !mc.metadata?.fromCache) enqueue(()=>db.doc('mercado/config').set({marcas,t:Date.now()}));
+      if(mp.exists){ const d = mp.data(); mkt = typeof d.json==='string' ? JSON.parse(d.json) : d; LS.set(MKEY,mkt); }
+    }catch{}
+    renderMkt();
     calc();
     setSync('Tus datos se guardan en tu cuenta de Claude: los ves en cualquier dispositivo.');
   }catch{ setSync('Guardado solo en este navegador (no se pudo conectar con tu cuenta).'); }
@@ -551,15 +610,17 @@ $('vCfg').addEventListener('input', e=>{
   if(t.dataset.c){ const k=t.dataset.c; cfg[k] = t.type==='checkbox' ? t.checked : f0(t.value); }
   else if(t.dataset.l){ const it = cfg[t.dataset.l][+t.dataset.i], k = t.dataset.k; it[k] = (t.type==='number') ? f0(t.value) : t.value; }
   else return;
+  if(t.dataset.l==='filamentos'){ const el=$('mk'+t.dataset.i); if(el) el.innerHTML = mkHint(cfg.filamentos[+t.dataset.i],+t.dataset.i); }
   saveCfg(); fillProductLight(); calc();
 });
 const fillProductLight = () => { renderSelects(); renderEx(); $('p_mMay').placeholder=num.format(cfg.mMay); $('p_mPub').placeholder=num.format(cfg.mPub); };
 $('vCfg').addEventListener('click', e=>{
-  const d = e.target.closest('[data-ldel]'), a = e.target.closest('[data-add]');
-  if(d){ cfg[d.dataset.ldel].splice(+d.dataset.i,1); renderList(d.dataset.ldel); }
+  const d = e.target.closest('[data-ldel]'), a = e.target.closest('[data-add]'), u = e.target.closest('[data-usar]');
+  if(u){ const it = cfg.filamentos[+u.dataset.usar], med = +mkt?.tipos?.[it?.tipo]?.mediana; if(it && med>0){ it.kg = Math.round(med); renderList('filamentos'); toast(`${it.n||it.tipo}: ${money.format(it.kg)}/kg`); } else return; }
+  else if(d){ cfg[d.dataset.ldel].splice(+d.dataset.i,1); renderList(d.dataset.ldel); }
   else if(a){
     const k = a.dataset.add;
-    cfg[k].push(k==='filamentos' ? {id:newId(),n:'',kg:0} : {id:newId(),n:'',t:'$',v:0});
+    cfg[k].push(k==='filamentos' ? {id:newId(),n:'',tipo:'PLA',kg:0} : {id:newId(),n:'',t:'$',v:0});
     renderList(k); $(LISTS[k].el).lastElementChild.querySelector('input').focus();
   } else return;
   saveCfg(); fillProductLight(); calc();
@@ -608,7 +669,7 @@ function route(){
 }
 addEventListener('hashchange', route);
 
-const boot = d => { if(d && d.p) P = normP(d.p); fillCfg(); fillProduct(); calc(); route(); initCloud(); };
+const boot = d => { if(d && d.p) P = normP(d.p); fillCfg(); renderMkt(); fillProduct(); calc(); route(); initCloud(); };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
 </script>
