@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calculadora de costos de impresión 3D</title>
-<meta name="claude:search" content="Calculadora de costos de impresión 3D en pesos argentinos: calcula electricidad por hora según la tarifa del kWh, filamento por pieza a partir del total de la placa, amortización de la impresora, fallas, trabajo manual y gastos fijos. Tiene una sección Mis datos para guardar tarifas, impresoras, filamentos e insumos una sola vez, con precios de mercado de filamento actualizados cada semana. Sugiere precios mayoristas y al público con comisiones, impuestos, redondeo y escala por cantidad.">
+<meta name="claude:search" content="Calculadora de costos de impresión 3D en pesos argentinos: calcula electricidad por hora según la tarifa del kWh, filamento por pieza a partir del total de la placa, purga y tiempo de cambios del AMS en impresiones multicolor, amortización de la impresora, fallas, trabajo manual y gastos fijos. Tiene una sección Mis datos para guardar tarifas, impresoras, filamentos e insumos una sola vez, con precios de mercado de filamento actualizados cada semana. Sugiere precios mayoristas y al público con comisiones, impuestos, redondeo y escala por cantidad.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -58,6 +58,9 @@ details input,details select{background:var(--bg)}
 .mk b{color:var(--ink)}
 .mk button{min-height:36px;padding:4px 12px}
 .mk:empty{display:none}
+.ams{margin-top:16px;background:var(--field);border-radius:8px;padding:12px 14px}
+.ams input,.ams select{background:var(--bg)}
+.ams details{background:var(--bg)}
 .up{color:var(--bad)}.down{color:var(--good)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .using{font-size:14px;color:var(--mute);background:var(--field);border-radius:8px;padding:10px 12px;margin-bottom:4px}
@@ -136,7 +139,30 @@ footer{color:var(--mute);font-size:13px;padding-top:24px;padding-bottom:40px}
     <p class="hint" id="gTotalHint">Laminá la placa completa con todas las piezas: Bambu Studio, OrcaSlicer, PrusaSlicer y Cura muestran el total en gramos (ya incluye soportes, brim, torre y purga). La calculadora lo divide por las piezas.</p>
     <div class="f" id="gPiezaBox" hidden>
       <label>Gramos por pieza<small>pesá una en balanza</small><input id="p_gPieza" data-p="gPieza" type="number" min="0" step="any" inputmode="decimal"></label>
-      <label>Purga y soportes (g/sesión)<small>torre, purga AMS, brim</small><input id="p_gPurga" data-p="gPurga" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Purga y soportes (g/sesión)<small>brim, soportes, torre</small><input id="p_gPurga" data-p="gPurga" type="number" min="0" step="any" inputmode="decimal"></label>
+    </div>
+    <div class="ams">
+      <label class="chk"><input type="checkbox" id="p_ams" data-p="ams"> Impresión multicolor con AMS</label>
+      <div id="amsBox" hidden>
+        <div class="f">
+          <label>Colores usados<input id="p_amsColores" data-p="amsColores" type="number" min="1" max="16" step="1" inputmode="numeric"></label>
+          <label>Cambios de filamento<small>por sesión, lo indica el laminador</small><input id="p_amsCambios" data-p="amsCambios" type="number" min="0" step="1" inputmode="numeric"></label>
+          <label>Purga por cambio (g)<small>0,3–1 g; de oscuro a claro, más</small><input id="p_amsG" data-p="amsG" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label>Segundos por cambio<small>P1S/X1C ~80 s · A1 ~45 s</small><input id="p_amsSeg" data-p="amsSeg" type="number" min="0" step="any" inputmode="decimal"></label>
+        </div>
+        <details>
+          <summary>No sé cuántos cambios hay: estimarlos</summary>
+          <div class="f">
+            <label>Altura con varios colores (mm)<input id="amsAlt" type="number" min="0" step="any" inputmode="decimal" placeholder="ej. 4"></label>
+            <label>Altura de capa (mm)<input id="amsCapa" type="number" min="0.04" step="any" inputmode="decimal" value="0.2"></label>
+            <label>Resultado<button type="button" class="ghost" id="amsEst">Usar —</button></label>
+          </div>
+          <p class="hint" style="margin:0 0 10px">Capas con color × (colores − 1). Es el peor caso: si todos los colores aparecen en cada capa. El número del laminador siempre es mejor.</p>
+        </details>
+        <label class="chk" id="amsIncGBox" style="margin-top:12px"><input type="checkbox" id="p_amsIncG" data-p="amsIncG"> El total del laminador ya incluye la purga (Bambu Studio y OrcaSlicer: sí)</label>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="p_amsIncT" data-p="amsIncT"> El tiempo del laminador ya incluye los cambios</label>
+        <p class="hint" id="amsInfo" style="margin-bottom:0"></p>
+      </div>
     </div>
     <div class="f" style="margin-top:14px">
       <label>Tasa de fallas %<small>impresiones que se pierden</small><input id="p_falla" data-p="falla" type="number" min="0" max="90" step="any" inputmode="decimal"></label>
@@ -314,7 +340,7 @@ const DEF_CFG = () => ({tarifa:200,valorHora:5000,fijoMes:60000,piezasMes:300,in
   impresoras:[{id:'imp1',n:'Bambu Lab P1S',w:110,precio:900000,vida:5000,mant:60}],
   filamentos:[{id:'pla',n:'PLA',tipo:'PLA',kg:22000},{id:'petg',n:'PETG',tipo:'PETG',kg:24000},{id:'abs',n:'ABS / ASA',tipo:'ABS/ASA',kg:23000},{id:'seda',n:'PLA seda / mate',tipo:'PLA seda',kg:28000},{id:'tpu',n:'TPU flexible',tipo:'TPU',kg:36000}],
   insumos:[{id:'armado',n:'Armado / pegado',t:'min',v:3},{id:'limpieza',n:'Limpieza y lijado',t:'min',v:2},{id:'bolsa',n:'Bolsa + etiqueta',t:'$',v:150},{id:'caja',n:'Caja chica',t:'$',v:400},{id:'argolla',n:'Argolla de llavero',t:'$',v:80},{id:'iman',n:'Imán 10 mm',t:'$',v:60}]});
-const DEF_P = () => ({nombre:'Llavero personalizado',imp:'imp1',fil:'pla',horas:3,mins:30,piezas:12,modoG:'total',gTotal:123,gPieza:9,gPurga:15,falla:5,prepMin:10,mMay:'',mPub:'',
+const DEF_P = () => ({nombre:'Llavero personalizado',imp:'imp1',fil:'pla',horas:3,mins:30,piezas:12,modoG:'total',gTotal:123,gPieza:9,gPurga:15,ams:false,amsColores:4,amsCambios:0,amsG:0.6,amsSeg:80,amsIncG:true,amsIncT:true,falla:5,prepMin:10,mMay:'',mPub:'',
   ex:[{id:'armado',q:1},{id:'limpieza',q:1},{id:'bolsa',q:1},{id:'argolla',q:1}]});
 
 const TIPOS = ['PLA','PETG','ABS/ASA','PLA seda','TPU','Otro'];
@@ -377,14 +403,21 @@ const f0 = x => { const v = parseFloat(x); return isFinite(v) ? v : 0; };
 function compute(p,c){
   const imp = c.impresoras.find(x=>x.id===p.imp) || c.impresoras[0] || {n:'sin impresora',w:0,precio:0,vida:0,mant:0};
   const fil = c.filamentos.find(x=>x.id===p.fil) || c.filamentos[0] || {n:'sin filamento',kg:0};
-  const h = f0(p.horas) + f0(p.mins)/60;
+  const ams = !!p.ams, cambios = ams ? Math.max(0,Math.round(f0(p.amsCambios))) : 0;
+  const purgaG = cambios*f0(p.amsG);
+  const tCambios = cambios*f0(p.amsSeg)/3600;
+  const tExtra = ams && !p.amsIncT ? tCambios : 0;
+  const h = f0(p.horas) + f0(p.mins)/60 + tExtra;
   const pz = Math.max(1, Math.round(f0(p.piezas)));
   const kwh = f0(imp.w)/1000*h;
   const elec = kwh*c.tarifa;
   const maq = (f0(imp.vida)>0 ? f0(imp.precio)/f0(imp.vida)*h : 0) + f0(imp.mant)*h;
-  const gramos = p.modoG==='pieza' ? f0(p.gPieza)*pz + f0(p.gPurga) : f0(p.gTotal);
+  const gramos = p.modoG==='pieza' ? f0(p.gPieza)*pz + f0(p.gPurga) + purgaG : f0(p.gTotal) + (p.amsIncG ? 0 : purgaG);
+  const purgaUsed = Math.min(purgaG, gramos);
   const repo = Math.pow(1+c.inflacion/100, c.diasRepo/30);
-  const mat = gramos/1000*f0(fil.kg)*repo;
+  const pG = f0(fil.kg)*repo/1000;
+  const purga = purgaUsed*pG;
+  const mat = (gramos-purgaUsed)*pG + purga;
   const prep = f0(p.prepMin)/60*c.valorHora;
   const ses = elec+maq+mat+prep;
   const falla = Math.min(Math.max(f0(p.falla),0),90)/100;
@@ -412,7 +445,7 @@ function compute(p,c){
   const tiers = [[minMay,0],[Math.max(50,minMay),c.d50],[Math.max(100,minMay),c.d100]].map(([q,d])=>{
     const pr = roundUp(pMay*(1-d/100),mode); return {q,d,pr,g:net(pr,feesMay),s:Math.ceil(q/pz)};
   });
-  return {imp,fil,h,pz,kwh,elec,maq,gramos,mat,prep,ses,sesAdj,mo,ins,fijo,costo,exSub,feesMay,feesPub,pMay,pPub,gMay,gPub,ghMay:perH(gMay),ghPub:perH(gPub),tiers,mMay,mPub};
+  return {ams,cambios,purgaG:purgaUsed,purga,tCambios,tExtra,horaMaq:f0(imp.w)/1000*c.tarifa+(f0(imp.vida)>0?f0(imp.precio)/f0(imp.vida):0)+f0(imp.mant),imp,fil,h,pz,kwh,elec,maq,gramos,mat,prep,ses,sesAdj,mo,ins,fijo,costo,exSub,feesMay,feesPub,pMay,pPub,gMay,gPub,ghMay:perH(gMay),ghPub:perH(gPub),tiers,mMay,mPub};
 }
 
 /* ---------- vista: calcular ---------- */
@@ -435,12 +468,13 @@ function fillProduct(){
   for(const el of document.querySelectorAll('#form [data-p]')){
     const k = el.dataset.p;
     if(el.type==='radio') el.checked = el.value===P[k];
+    else if(el.type==='checkbox') el.checked = !!P[k];
     else if(el.tagName!=='SELECT') el.value = P[k] ?? '';
   }
   $('p_mMay').placeholder = num.format(cfg.mMay); $('p_mPub').placeholder = num.format(cfg.mPub);
   renderSelects(); renderEx(); modoUI();
 }
-const modoUI = () => { const t = P.modoG!=='pieza'; $('gTotalBox').hidden = !t; $('gTotalHint').hidden = !t; $('gPiezaBox').hidden = t; };
+const modoUI = () => { const t = P.modoG!=='pieza'; $('gTotalBox').hidden = !t; $('gTotalHint').hidden = !t; $('gPiezaBox').hidden = t; $('amsBox').hidden = !P.ams; $('amsIncGBox').hidden = !t; };
 
 let last = null;
 function calc(){
@@ -452,19 +486,25 @@ function calc(){
   if(r.pPub < r.pMay) warn.push('El precio al público quedó por debajo del mayorista: subí el margen público.');
   else if(r.pPub < r.pMay*1.3) warn.push('Poca distancia entre mayorista y público: un revendedor necesita al menos ~30–40 % de diferencia.');
   if(P.modoG!=='pieza' && !f0(P.gTotal)) warn.push('Cargá los gramos totales de la sesión.');
+  if(r.ams && !r.cambios) warn.push('AMS activado sin cambios de filamento: cargá cuántos cambios hay (o estimalos).');
+  if(r.ams){
+    const pct = r.gramos ? r.purgaG/r.gramos*100 : 0, minC = r.tCambios*60;
+    $('amsInfo').innerHTML = r.cambios ? `La purga se lleva <b>${esc(num.format(r.purgaG))} g</b> por sesión (${esc(num.format(pct))} % del filamento): <b>${esc($m(r.purga/r.pz))}</b> por pieza. Los ${esc(r.cambios)} cambios ocupan ${esc(num.format(minC))} min de máquina (≈ ${esc($m(r.horaMaq*r.tCambios/r.pz))} por pieza en luz y desgaste)${P.amsIncT?', ya incluidos en el tiempo':', sumados al tiempo'}.` +
+      (pct>25 ? ` <br>La purga depende de las capas, no de las piezas: llenar más la placa la reparte entre más unidades. También ayudan “purgar en el relleno/objeto” y ordenar los colores de claro a oscuro.` : '') : 'Cargá los cambios para ver cuánto cuesta la purga.';
+  }
   const ivaTxt = p => cfg.iva ? ` · ${money.format(p*1.21)} con IVA` : '';
 
   $('gCalc').textContent = num.format(r.gramos/r.pz) + ' g';
   $('using').innerHTML = `Usando tus datos: luz ${esc(money2.format(cfg.tarifa))}/kWh · ${esc(r.fil.n)} ${esc(money.format(f0(r.fil.kg)))}/kg · tu hora ${esc(money.format(cfg.valorHora))}. <a href="#mis-datos">Cambiar</a>`;
   $('oCosto').textContent = $m(r.costo);
-  $('oCostoSub').textContent = `Sesión de ${num.format(r.h)} h · ${r.pz} piezas · ${num.format(r.gramos)} g (${num.format(r.gramos/r.pz)} g c/u) · ${num.format(r.kwh)} kWh`;
+  $('oCostoSub').textContent = `Sesión de ${num.format(r.h)} h · ${r.pz} piezas · ${num.format(r.gramos)} g (${num.format(r.gramos/r.pz)} g c/u) · ${num.format(r.kwh)} kWh${r.ams?` · ${r.cambios} cambios AMS`:''}`;
   $('oMay').textContent = money.format(r.pMay);
   $('oMayD').innerHTML = `Ganancia neta <span class="${r.gMay>=0?'pos':'neg'}">${esc($m(r.gMay))}</span> por pieza (margen ${num.format(r.mMay)} %)${esc(ivaTxt(r.pMay))}`;
   $('oPub').textContent = money.format(r.pPub);
   $('oPubD').innerHTML = `Ganancia neta <span class="${r.gPub>=0?'pos':'neg'}">${esc($m(r.gPub))}</span> por pieza, después de ${num.format(r.feesPub*100)} % de comisiones e impuestos${esc(ivaTxt(r.pPub))}`;
   $('oWarn').textContent = warn.join(' ');
 
-  const parts = [['Material',r.mat/r.pz],['Electricidad',r.elec/r.pz],['Máquina',r.maq/r.pz],['Preparación',r.prep/r.pz],['Fallas',(r.sesAdj-r.ses)/r.pz],['Mano de obra',r.mo],['Insumos',r.ins],['Gastos fijos',r.fijo]];
+  const parts = [['Material',(r.mat-r.purga)/r.pz],...(r.ams?[['Purga AMS',r.purga/r.pz]]:[]),['Electricidad',r.elec/r.pz],['Máquina',r.maq/r.pz],['Preparación',r.prep/r.pz],['Fallas',(r.sesAdj-r.ses)/r.pz],['Mano de obra',r.mo],['Insumos',r.ins],['Gastos fijos',r.fijo]];
   const top = Math.max(...parts.map(p=>p[1]),1e-9), big = parts.reduce((a,p)=>p[1]>a[1]?p:a);
   $('oBars').innerHTML = parts.map(([l,v])=>`<div class="bar"><span>${l}</span><span class="t"><i class="${l===big[0]?'hi':''}" style="width:${(v/top*100).toFixed(1)}%"></i></span><b>${esc($m(v))}</b></div>`).join('');
   $('oStats').innerHTML = [
@@ -594,7 +634,7 @@ const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('on');
 $('form').addEventListener('input', e=>{
   const t = e.target;
   if(t.dataset.e!==undefined){ const ex = P.ex[+t.dataset.e]; if(t.dataset.k==='q') ex.q = f0(t.value); else ex.id = t.value; }
-  else if(t.dataset.p){ const k=t.dataset.p; P[k] = (t.type==='number' && k!=='mMay' && k!=='mPub') ? f0(t.value) : t.value; if(k==='modoG') modoUI(); }
+  else if(t.dataset.p){ const k=t.dataset.p; P[k] = t.type==='checkbox' ? t.checked : (t.type==='number' && k!=='mMay' && k!=='mPub') ? f0(t.value) : t.value; if(k==='modoG'||k==='ams') modoUI(); }
   calc();
 });
 $('form').addEventListener('submit', e=>e.preventDefault());
@@ -632,6 +672,10 @@ $('presetImp').addEventListener('change', e=>{
   renderList('impresoras'); saveCfg(); fillProductLight(); calc();
   $('lsImp').lastElementChild.querySelector('input').focus();
 });
+const amsEstVal = () => { const a=parseFloat($('amsAlt').value), c=parseFloat($('amsCapa').value), n=Math.round(f0(P.amsColores)); return a>0&&c>0&&n>1 ? Math.ceil(a/c)*(n-1) : 0; };
+for(const id of ['amsAlt','amsCapa']) $(id).addEventListener('input', ()=>{ const v=amsEstVal(); $('amsEst').textContent = v ? `Usar ${v} cambios` : 'Usar —'; });
+$('p_amsColores').addEventListener('input', ()=>{ const v=amsEstVal(); $('amsEst').textContent = v ? `Usar ${v} cambios` : 'Usar —'; });
+$('amsEst').addEventListener('click', ()=>{ const v=amsEstVal(); if(v){ P.amsCambios=v; $('p_amsCambios').value=v; calc(); toast(`${v} cambios cargados`); } });
 const facVal = () => { const t=parseFloat($('facTotal').value), k=parseFloat($('facKwh').value); return t>0&&k>0 ? t/k : 0; };
 for(const id of ['facTotal','facKwh']) $(id).addEventListener('input', ()=>{ const v=facVal(); $('usarFac').textContent = v ? `Usar ${money2.format(v)}/kWh` : 'Usar —'; });
 $('usarFac').addEventListener('click', ()=>{ const v=facVal(); if(v){ cfg.tarifa=+v.toFixed(2); $('c_tarifa').value=cfg.tarifa; saveCfg(); calc(); toast('Tarifa actualizada'); } });
